@@ -19,6 +19,8 @@ YOUTUBE_SCOPES = [
     "https://www.googleapis.com/auth/youtube.readonly",
 ]
 
+_PKCE_VERIFIERS: Dict[str, str] = {}
+
 
 def _client_secrets_exists() -> bool:
     return Path(settings.YOUTUBE_CLIENT_SECRETS_FILE).exists()
@@ -47,17 +49,23 @@ def create_oauth_authorization_url() -> str:
         scopes=YOUTUBE_SCOPES,
         redirect_uri=settings.YOUTUBE_REDIRECT_URI,
     )
-    auth_url, _ = flow.authorization_url(access_type="offline", include_granted_scopes="true", prompt="consent")
+    auth_url, state = flow.authorization_url(access_type="offline", include_granted_scopes="true", prompt="consent")
+    if getattr(flow, "code_verifier", None):
+        _PKCE_VERIFIERS[state] = flow.code_verifier
     return auth_url
 
 
-def complete_oauth_callback(db: Session, code: str) -> Dict:
+def complete_oauth_callback(db: Session, code: str, state: str = "") -> Dict:
     with track_agent_run(db, "YouTubePublishAgent", "oauth_callback", "Exchanging OAuth code") as run:
         flow = Flow.from_client_secrets_file(
             settings.YOUTUBE_CLIENT_SECRETS_FILE,
             scopes=YOUTUBE_SCOPES,
             redirect_uri=settings.YOUTUBE_REDIRECT_URI,
+            state=state or None,
         )
+        verifier = _PKCE_VERIFIERS.pop(state, None)
+        if verifier:
+            flow.code_verifier = verifier
         flow.fetch_token(code=code)
         creds = flow.credentials
         youtube = build("youtube", "v3", credentials=creds)

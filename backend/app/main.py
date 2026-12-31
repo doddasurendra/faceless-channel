@@ -498,8 +498,8 @@ def api_youtube_oauth_start():
 
 @app.get("/api/youtube/oauth/callback", response_class=HTMLResponse)
 @app.get("/api/youtube/oauth2callback", response_class=HTMLResponse)
-def api_youtube_oauth_callback(code: str = Query(...), db: Session = Depends(get_db)):
-    info = complete_oauth_callback(db, code)
+def api_youtube_oauth_callback(code: str = Query(...), state: str = Query(""), db: Session = Depends(get_db)):
+    info = complete_oauth_callback(db, code, state)
     return f"""<!doctype html>
 <html><head><meta charset="utf-8"><title>YouTube Connected</title>
 <meta http-equiv="refresh" content="2;url=https://faceless-channel.web.app" />
