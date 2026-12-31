@@ -120,6 +120,12 @@ class ThumbnailRequest(BaseModel):
     custom_subtext: Optional[str] = None
 
 
+class ApproveRenderRequest(BaseModel):
+    auto_upload_to_youtube: bool = True
+    privacy_status: str = "private"
+    scheduled_at: Optional[str] = None
+
+
 class UploadRequest(BaseModel):
     format: str = "short"
     privacy_status: str = "private"
@@ -403,7 +409,11 @@ async def api_render_video(project_id: int, payload: RenderRequest, db: Session 
 
 
 @app.post("/api/renders/{render_id}/approve")
-def api_approve_render(render_id: int, db: Session = Depends(get_db)):
+async def api_approve_render(
+    render_id: int,
+    payload: Optional[ApproveRenderRequest] = None,
+    db: Session = Depends(get_db),
+):
     r = db.query(RenderArtifact).filter(RenderArtifact.id == render_id).first()
     if not r:
         raise HTTPException(status_code=404, detail="Render not found")
@@ -412,7 +422,43 @@ def api_approve_render(render_id: int, db: Session = Depends(get_db)):
     if proj:
         proj.status = "approved"
     db.commit()
-    return {"ok": True, "render_id": render_id, "human_approved": True}
+
+    req = payload or ApproveRenderRequest()
+    upload_result = None
+    if req.auto_upload_to_youtube:
+        # Ensure SEO metadata & 1280x720 faceless thumbnail exist before direct upload
+        existing_seo = (
+            db.query(SeoThumbnail)
+            .filter(SeoThumbnail.project_id == r.project_id, SeoThumbnail.format == r.format)
+            .order_by(SeoThumbnail.id.desc())
+            .first()
+        )
+        if not existing_seo:
+            await generate_seo_and_thumbnail(db, r.project_id, r.format)
+
+        up = upload_approved_video(
+            db,
+            project_id=r.project_id,
+            fmt=r.format,
+            privacy_status=req.privacy_status,
+            scheduled_at=req.scheduled_at,
+            human_approved=True,
+        )
+        upload_result = {
+            "upload_id": up.id,
+            "status": up.status,
+            "privacy_status": up.privacy_status,
+            "youtube_video_id": up.youtube_video_id,
+            "youtube_url": f"https://youtu.be/{up.youtube_video_id}" if up.youtube_video_id else None,
+            "error_message": up.error_message,
+        }
+
+    return {
+        "ok": True,
+        "render_id": render_id,
+        "human_approved": True,
+        "direct_upload": upload_result,
+    }
 
 
 # ---------- SEO & Faceless Thumbnail ----------

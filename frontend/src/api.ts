@@ -56,7 +56,18 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ format, only_scene_indices: onlySceneIndices || null }),
     }),
-  approveRender: (renderId: number) => req<any>(`/api/renders/${renderId}/approve`, { method: 'POST' }),
+  approveRender: (
+    renderId: number,
+    options?: { auto_upload_to_youtube?: boolean; privacy_status?: string; scheduled_at?: string | null }
+  ) =>
+    req<any>(`/api/renders/${renderId}/approve`, {
+      method: 'POST',
+      body: JSON.stringify({
+        auto_upload_to_youtube: options?.auto_upload_to_youtube ?? true,
+        privacy_status: options?.privacy_status ?? 'private',
+        scheduled_at: options?.scheduled_at ?? null,
+      }),
+    }),
   generateSeoThumbnail: (projectId: number, body: any) =>
     req<any>(`/api/projects/${projectId}/seo-thumbnail`, { method: 'POST', body: JSON.stringify(body) }),
   getYouTubeStatus: () => req<any>('/api/youtube/status'),

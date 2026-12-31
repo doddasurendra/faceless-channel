@@ -400,8 +400,8 @@ export default function App() {
                     <span className="text-emerald-300 font-bold">ACTIVE (0 Faces / 0 Avatars)</span>
                   </div>
                   <div className="flex justify-between py-1 border-b border-slate-800">
-                    <span className="text-slate-400">YouTube Auto-Upload Gate</span>
-                    <span className="text-amber-300 font-bold">LOCKED (Human Approval Required)</span>
+                    <span className="text-slate-400">Human Approval → Direct Upload</span>
+                    <span className="text-amber-300 font-bold">ENFORCED (Approving Uploads to YouTube)</span>
                   </div>
                   <div className="flex justify-between py-1 border-b border-slate-800">
                     <span className="text-slate-400">Daily IST Scheduler</span>
@@ -797,12 +797,55 @@ export default function App() {
                       <img key={idx} src={mediaUrl(f)} alt={`QC Frame ${idx + 1}`} className="rounded border border-slate-700" />
                     ))}
                   </div>
-                  <button
-                    onClick={() => runAction('Approving Render', async () => { await api.approveRender(activeRender.id) })}
-                    className="w-full rounded-lg bg-emerald-500 text-slate-950 font-bold py-2.5 text-sm"
-                  >
-                    {activeRender.human_approved ? '✓ Render Approved for Upload' : 'Approve Render for YouTube Upload'}
-                  </button>
+                  <div className="rounded-lg border border-emerald-500/30 bg-emerald-950/20 p-3 space-y-2.5">
+                    <div className="text-xs font-bold text-emerald-300">
+                      Human Approval → Direct YouTube Channel Upload
+                    </div>
+                    <p className="text-[11px] text-slate-300">
+                      Once you approve this completed video, the system will immediately upload it directly to your connected YouTube channel with SEO metadata and the 1280×720 faceless thumbnail.
+                    </p>
+                    <div className="grid grid-cols-2 gap-2">
+                      <select
+                        value={uploadPrivacy}
+                        onChange={(e) => setUploadPrivacy(e.target.value)}
+                        className="rounded-lg bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-xs"
+                      >
+                        <option value="public">Public (Go Live Immediately)</option>
+                        <option value="unlisted">Unlisted</option>
+                        <option value="private">Private</option>
+                      </select>
+                      <input
+                        value={uploadSchedule}
+                        onChange={(e) => setUploadSchedule(e.target.value)}
+                        placeholder="Optional schedule (ISO IST)"
+                        className="rounded-lg bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-xs"
+                      />
+                    </div>
+                    <button
+                      onClick={() =>
+                        runAction('Approving & Uploading Directly to YouTube', async () => {
+                          const res = await api.approveRender(activeRender.id, {
+                            auto_upload_to_youtube: true,
+                            privacy_status: uploadPrivacy,
+                            scheduled_at: uploadSchedule || null,
+                          })
+                          const up = res?.direct_upload
+                          if (up?.youtube_url) {
+                            setNotice(`Approved & uploaded directly to YouTube: ${up.youtube_url}`)
+                          } else if (up?.error_message) {
+                            setNotice(`Render approved! Direct upload note: ${up.error_message}`)
+                          } else {
+                            setNotice('Render approved and queued for direct YouTube upload.')
+                          }
+                        })
+                      }
+                      className="w-full rounded-lg bg-emerald-500 text-slate-950 font-extrabold py-2.5 text-xs hover:bg-emerald-400"
+                    >
+                      {activeRender.human_approved
+                        ? '✓ Human Approved — Re-Trigger Direct YouTube Upload'
+                        : '✓ Approve Video & Upload Directly to YouTube'}
+                    </button>
+                  </div>
                 </div>
               </div>
             ) : (
