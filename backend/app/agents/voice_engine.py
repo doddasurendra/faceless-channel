@@ -46,6 +46,7 @@ def get_voice_catalog() -> Dict:
         "voices": VOICE_CATALOG,
         "sarvam_voices": SARVAM_VOICES,
         "sarvam_configured": bool((settings.SARVAM_API_KEY or "").strip()),
+        "elevenlabs_configured": bool((settings.ELEVENLABS_API_KEY or "").strip()),
         "providers": PLUGGABLE_PROVIDERS,
     }
 
@@ -130,6 +131,81 @@ async def synthesize_sarvam_tts(
     return probe_duration_sec(output_wav)
 
 
+async def enroll_elevenlabs_voice_clone(
+    sample_path: Path,
+    voice_name: str = "MyChannelNarrator",
+    api_key: Optional[str] = None,
+) -> str:
+    """Upload the user's 30-60s voice sample ONCE to ElevenLabs Instant Voice Cloning and return permanent voice_id."""
+    key = (api_key or settings.ELEVENLABS_API_KEY or "").strip()
+    if not key:
+        raise ValueError("ELEVENLABS_API_KEY is required to clone your voice.")
+    if not sample_path.exists():
+        raise FileNotFoundError(f"Voice sample not found at {sample_path}")
+
+    headers = {"xi-api-key": key}
+    with open(sample_path, "rb") as f:
+        files = {"files": (sample_path.name, f, "audio/mpeg")}
+        data = {
+            "name": voice_name,
+            "description": "Permanent channel narrator voice cloned from one-time user recording.",
+            "remove_background_noise": "true",
+        }
+        async with httpx.AsyncClient(timeout=60.0) as client:
+            resp = await client.post("https://api.elevenlabs.io/v1/voices/add", headers=headers, data=data, files=files)
+            if resp.status_code not in (200, 201):
+                raise RuntimeError(f"ElevenLabs Voice Clone error ({resp.status_code}): {resp.text[:300]}")
+            res_json = resp.json()
+    vid = res_json.get("voice_id")
+    if not vid:
+        raise RuntimeError("ElevenLabs did not return a voice_id.")
+    return vid
+
+
+async def synthesize_elevenlabs_tts(
+    text: str,
+    output_wav: Path,
+    voice_id: str,
+    api_key: Optional[str] = None,
+) -> float:
+    """Synthesize Telugu/Hindi/English narration in the user's permanently cloned ElevenLabs voice."""
+    key = (api_key or settings.ELEVENLABS_API_KEY or "").strip()
+    if not key:
+        raise ValueError("ELEVENLABS_API_KEY is not configured in backend/.env.")
+
+    url = f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}"
+    headers = {
+        "xi-api-key": key,
+        "Content-Type": "application/json",
+        "Accept": "audio/mpeg",
+    }
+    payload = {
+        "text": text,
+        "model_id": "eleven_multilingual_v2",
+        "voice_settings": {
+            "stability": 0.52,
+            "similarity_boost": 0.82,
+            "style": 0.25,
+            "use_speaker_boost": True,
+        },
+    }
+    async with httpx.AsyncClient(timeout=45.0) as client:
+        resp = await client.post(url, headers=headers, json=payload)
+        if resp.status_code != 200:
+            raise RuntimeError(f"ElevenLabs TTS error ({resp.status_code}): {resp.text[:300]}")
+        raw_mp3 = output_wav.with_suffix(".el_raw.mp3")
+        raw_mp3.write_bytes(resp.content)
+
+    cmd = [
+        "ffmpeg", "-y", "-i", str(raw_mp3),
+        "-ar", "48000", "-ac", "2", "-c:a", "pcm_s16le",
+        str(output_wav),
+    ]
+    subprocess.run(cmd, check=True, capture_output=True)
+    raw_mp3.unlink(missing_ok=True)
+    return probe_duration_sec(output_wav)
+
+
 async def synthesize_narration(
     text: str,
     output_wav: Path,
@@ -150,6 +226,9 @@ async def synthesize_narration(
 
     if provider == "sarvam_ai":
         return await synthesize_sarvam_tts(text=text, output_wav=output_wav, speaker=voice_id, language=language)
+
+    if provider == "elevenlabs":
+        return await synthesize_elevenlabs_tts(text=text, output_wav=output_wav, voice_id=voice_id)
 
     if provider != "edge_tts":
         raise NotImplementedError(

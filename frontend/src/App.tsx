@@ -95,6 +95,13 @@ export default function App() {
   const [sarvamApproveCredits, setSarvamApproveCredits] = useState(true)
   const [sarvamTestAudio, setSarvamTestAudio] = useState('')
 
+  // One-Time Personal Voice Clone state
+  const [elKey, setElKey] = useState('')
+  const [elVoiceName, setElVoiceName] = useState('SurendraNarrator')
+  const [elApproveCredits, setElApproveCredits] = useState(true)
+  const [uploadedSampleUrl, setUploadedSampleUrl] = useState('')
+  const [clonedTestAudio, setClonedTestAudio] = useState('')
+
   // Settings form
   const [cfgName, setCfgName] = useState('SurendraTechVerse')
   const [cfgLang, setCfgLang] = useState('te')
@@ -643,7 +650,103 @@ export default function App() {
 
         {/* 5. VOICE & LANGUAGE STUDIO */}
         {tab === 'voice' && (
-          <div className="grid md:grid-cols-2 gap-6">
+          <div className="space-y-6">
+            {/* One-Time Personal Voice Cloning Card */}
+            <div className="rounded-2xl border border-[#F0C75E]/40 bg-[#08182C]/70 p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-extrabold text-[#F0C75E]">
+                    My Cloned Voice (Upload Once → Automatically Narrates Every Video)
+                  </h2>
+                  <p className="text-xs text-slate-300 mt-0.5">
+                    Upload your 30–60s clean Telugu/English/Hindi recording once. It is saved permanently on D:\ and cloned into your personal narrator voice for every future SHORT and LONG video.
+                  </p>
+                </div>
+                <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                  {overview?.settings?.cloned_voice_path ? '✓ Voice Sample Saved' : 'Step 1: Upload Sample'}
+                </span>
+              </div>
+
+              <div className="grid md:grid-cols-2 gap-4">
+                <div className="rounded-xl bg-slate-950/75 border border-slate-800 p-4 space-y-3">
+                  <div className="text-xs font-bold text-sky-400">STEP 1 — Upload Your 30–60s Voice Sample (One-Time)</div>
+                  <input
+                    type="file"
+                    accept="audio/*"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0]
+                      if (!f) return
+                      runAction('Saving Your Voice Sample', async () => {
+                        const res = await api.uploadVoiceSample(f)
+                        setUploadedSampleUrl(mediaUrl(res.audio_url))
+                        setNotice(`Voice sample saved permanently at ${res.saved_path}`)
+                      })
+                    }}
+                    className="block w-full text-xs text-slate-300 file:mr-3 file:rounded-lg file:border-0 file:bg-[#F0C75E] file:px-3 file:py-1.5 file:text-xs file:font-bold file:text-slate-950 hover:file:bg-amber-300"
+                  />
+                  {overview?.settings?.cloned_voice_path && (
+                    <div className="text-[11px] text-emerald-300 truncate">
+                      Saved: <code>{overview.settings.cloned_voice_path}</code>
+                    </div>
+                  )}
+                  {uploadedSampleUrl && <audio controls src={uploadedSampleUrl} className="w-full" />}
+                </div>
+
+                <div className="rounded-xl bg-slate-950/75 border border-slate-800 p-4 space-y-2.5">
+                  <div className="text-xs font-bold text-[#F0C75E]">STEP 2 — Clone Once & Lock for All Future Videos (ElevenLabs Multilingual v2)</div>
+                  <input
+                    type="password"
+                    value={elKey}
+                    onChange={(e) => setElKey(e.target.value)}
+                    placeholder="Paste ElevenLabs API key (stored in backend .env only)..."
+                    className="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-1.5 text-xs"
+                  />
+                  <input
+                    value={elVoiceName}
+                    onChange={(e) => setElVoiceName(e.target.value)}
+                    placeholder="Your Voice Name (e.g. SurendraNarrator)"
+                    className="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-1.5 text-xs"
+                  />
+                  <label className="flex items-center gap-2 text-[11px] text-slate-200">
+                    <input type="checkbox" checked={elApproveCredits} onChange={(e) => setElApproveCredits(e.target.checked)} />
+                    I approve using ElevenLabs credits to clone & narrate in my voice.
+                  </label>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      onClick={() =>
+                        runAction('Cloning Your Voice Permanently', async () => {
+                          const res = await api.cloneElevenLabsVoice({
+                            api_key: elKey,
+                            voice_name: elVoiceName,
+                            approve_paid_credits: elApproveCredits,
+                          })
+                          setElKey('')
+                          setNotice(`Voice cloned & locked permanently! voice_id=${res.cloned_voice_id}`)
+                        })
+                      }
+                      className="rounded-lg bg-[#F0C75E] text-slate-950 font-bold px-3 py-1.5 text-xs hover:bg-amber-300"
+                    >
+                      Clone My Voice Once & Lock
+                    </button>
+                    <button
+                      onClick={() =>
+                        runAction('Testing Your Cloned Voice', async () => {
+                          const res = await api.testElevenLabsVoice()
+                          setClonedTestAudio(mediaUrl(res.audio_url))
+                          setNotice(`Cloned Telugu voice preview ready (${res.duration_sec}s)!`)
+                        })
+                      }
+                      className="rounded-lg border border-sky-400/50 text-sky-300 font-bold px-3 py-1.5 text-xs hover:bg-sky-500/10"
+                    >
+                      Test My Cloned Voice
+                    </button>
+                  </div>
+                  {clonedTestAudio && <audio controls src={clonedTestAudio} className="w-full" />}
+                </div>
+              </div>
+            </div>
+
+            <div className="grid md:grid-cols-2 gap-6">
             <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-5 space-y-4">
               <h2 className="font-bold text-[#F0C75E]">Consistent Warm Narrator (Free-First)</h2>
               <div>
@@ -765,6 +868,7 @@ export default function App() {
                 ))}
               </div>
             </div>
+          </div>
           </div>
         )}
 

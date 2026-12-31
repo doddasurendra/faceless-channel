@@ -19,7 +19,10 @@ from app.services.storage import list_drive_space
 from app.agents.research_agent import run_daily_research, ingest_human_topic
 from app.agents.fact_verification_agent import verify_topic
 from app.agents.script_agent import generate_project_scripts, _assign_timestamps
-from app.agents.voice_engine import get_voice_catalog, resolve_voice_id, synthesize_sarvam_tts
+from app.agents.voice_engine import (
+    get_voice_catalog, resolve_voice_id, synthesize_sarvam_tts,
+    enroll_elevenlabs_voice_clone, synthesize_elevenlabs_tts
+)
 from app.agents.video_production_agent import render_project_video
 from app.agents.seo_thumbnail_agent import generate_seo_and_thumbnail
 from app.agents.youtube_agent import (
@@ -136,6 +139,12 @@ class SarvamConnectRequest(BaseModel):
     api_key: str = ""
     speaker: str = "shubh"
     activate_now: bool = True
+    approve_paid_credits: bool = True
+
+
+class ElevenLabsCloneRequest(BaseModel):
+    api_key: str = ""
+    voice_name: str = "SurendraNarrator"
     approve_paid_credits: bool = True
 
 
@@ -468,7 +477,8 @@ async def api_sarvam_test(db: Session = Depends(get_db)):
 
 @app.post("/api/voices/upload-sample")
 async def api_upload_voice_sample(file: UploadFile = File(...), db: Session = Depends(get_db)):
-    dest = STORAGE_ROOT / "voices" / f"user_voice_sample_{Path(file.filename).name}"
+    ext = Path(file.filename or "sample.wav").suffix or ".wav"
+    dest = STORAGE_ROOT / "voices" / f"my_voice_sample{ext}"
     dest.parent.mkdir(parents=True, exist_ok=True)
     content = await file.read()
     dest.write_bytes(content)
@@ -476,7 +486,50 @@ async def api_upload_voice_sample(file: UploadFile = File(...), db: Session = De
     if cfg:
         cfg.cloned_voice_path = str(dest)
         db.commit()
-    return {"ok": True, "saved_path": str(dest)}
+    return {"ok": True, "saved_path": str(dest), "audio_url": _to_media_url(str(dest))}
+
+
+@app.post("/api/voices/elevenlabs/clone")
+async def api_clone_elevenlabs_voice(payload: ElevenLabsCloneRequest, db: Session = Depends(get_db)):
+    if not payload.approve_paid_credits:
+        raise HTTPException(status_code=403, detail="Explicit approval is required before using ElevenLabs credits.")
+    key = payload.api_key.strip()
+    if key:
+        _save_env_key("ELEVENLABS_API_KEY", key)
+        settings.ELEVENLABS_API_KEY = key
+    if not (settings.ELEVENLABS_API_KEY or "").strip():
+        raise HTTPException(status_code=400, detail="Please enter your ElevenLabs API key.")
+
+    cfg = db.query(ChannelSettings).first()
+    if not cfg or not cfg.cloned_voice_path or not Path(cfg.cloned_voice_path).exists():
+        raise HTTPException(status_code=400, detail="Upload your 30-60s voice sample first (Step 1).")
+
+    cloned_id = await enroll_elevenlabs_voice_clone(
+        sample_path=Path(cfg.cloned_voice_path),
+        voice_name=payload.voice_name or f"{cfg.channel_name}Narrator",
+        api_key=settings.ELEVENLABS_API_KEY,
+    )
+    cfg.voice_provider = "elevenlabs"
+    cfg.voice_id = cloned_id
+    cfg.paid_api_approved = True
+    db.commit()
+    return {"ok": True, "voice_provider": "elevenlabs", "cloned_voice_id": cloned_id}
+
+
+@app.post("/api/voices/elevenlabs/test")
+async def api_test_elevenlabs_voice(db: Session = Depends(get_db)):
+    cfg = db.query(ChannelSettings).first()
+    if not cfg or cfg.voice_provider != "elevenlabs" or not cfg.voice_id:
+        raise HTTPException(status_code=400, detail="Clone and activate your ElevenLabs voice first.")
+    lang = cfg.default_language or "te"
+    sample_text = (
+        "నమస్కారం! ఇది నా సొంత క్లోన్ చేసిన వాయిస్. ఇకపై ప్రతి వీడియో ఇదే స్వరంతో వస్తుంది."
+        if lang == "te"
+        else "Hello! This is my permanently cloned channel narrator voice."
+    )
+    out_wav = STORAGE_ROOT / "voices" / "my_cloned_voice_preview.wav"
+    dur = await synthesize_elevenlabs_tts(sample_text, out_wav, voice_id=cfg.voice_id)
+    return {"ok": True, "duration_sec": dur, "audio_url": _to_media_url(str(out_wav)), "voice_id": cfg.voice_id}
 
 
 # ---------- Faceless Video Rendering & QC ----------

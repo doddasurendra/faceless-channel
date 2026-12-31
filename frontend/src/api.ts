@@ -55,6 +55,16 @@ export const api = {
   connectSarvam: (body: { api_key: string; speaker: string; activate_now: boolean; approve_paid_credits: boolean }) =>
     req<any>('/api/voices/sarvam/connect', { method: 'POST', body: JSON.stringify(body) }),
   testSarvamVoice: () => req<any>('/api/voices/sarvam/test', { method: 'POST' }),
+  uploadVoiceSample: async (file: File) => {
+    const fd = new FormData()
+    fd.append('file', file)
+    const res = await fetch(`${getApiBase()}/api/voices/upload-sample`, { method: 'POST', body: fd })
+    if (!res.ok) throw new Error(await res.text())
+    return res.json()
+  },
+  cloneElevenLabsVoice: (body: { api_key: string; voice_name: string; approve_paid_credits: boolean }) =>
+    req<any>('/api/voices/elevenlabs/clone', { method: 'POST', body: JSON.stringify(body) }),
+  testElevenLabsVoice: () => req<any>('/api/voices/elevenlabs/test', { method: 'POST' }),
   renderVideo: (projectId: number, format: 'short' | 'long', onlySceneIndices?: number[]) =>
     req<any>(`/api/projects/${projectId}/render`, {
       method: 'POST',
