@@ -89,6 +89,12 @@ export default function App() {
   const [uploadSchedule, setUploadSchedule] = useState('')
   const [humanUploadConfirm, setHumanUploadConfirm] = useState(false)
 
+  // Sarvam AI state
+  const [sarvamKey, setSarvamKey] = useState('')
+  const [sarvamSpeaker, setSarvamSpeaker] = useState('shubh')
+  const [sarvamApproveCredits, setSarvamApproveCredits] = useState(true)
+  const [sarvamTestAudio, setSarvamTestAudio] = useState('')
+
   // Settings form
   const [cfgName, setCfgName] = useState('SurendraTechVerse')
   const [cfgLang, setCfgLang] = useState('te')
@@ -668,14 +674,96 @@ export default function App() {
               </button>
             </div>
 
-            <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-5 space-y-3">
-              <h2 className="font-bold text-sky-400">Pluggable Voice Providers</h2>
-              {(voices?.providers || []).map((p: any) => (
-                <div key={p.id} className="rounded-lg bg-slate-900/80 p-3 flex justify-between text-xs">
-                  <span className="font-bold text-white">{p.name}</span>
-                  <span className={p.requires_approval ? 'text-amber-300' : 'text-emerald-400'}>{p.cost_label}</span>
-                </div>
-              ))}
+            <div className="rounded-xl border border-sky-500/30 bg-[#08182C]/60 p-5 space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="font-bold text-sky-400">Connect Sarvam AI (Bulbul v3 Indian Voices)</h2>
+                <span className={`px-2 py-0.5 rounded text-[11px] font-bold ${
+                  voices?.sarvam_configured ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'
+                }`}>
+                  {voices?.sarvam_configured ? 'API Key Saved' : 'Key Needed'}
+                </span>
+              </div>
+              <p className="text-xs text-slate-300">
+                Enter your Sarvam AI subscription key (saved securely in backend <code>.env</code> only — never exposed in frontend or GitHub).
+              </p>
+              <input
+                type="password"
+                value={sarvamKey}
+                onChange={(e) => setSarvamKey(e.target.value)}
+                placeholder="Paste Sarvam AI api-subscription-key..."
+                className="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-xs"
+              />
+              <select
+                value={sarvamSpeaker}
+                onChange={(e) => setSarvamSpeaker(e.target.value)}
+                className="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-xs"
+              >
+                <option value="shubh">Shubh (Sarvam Bulbul v3 — Warm Male)</option>
+                <option value="ritu">Ritu (Sarvam Bulbul v3 — Clear Female)</option>
+                <option value="meera">Meera (Sarvam Bulbul v3 — Natural Female)</option>
+                <option value="arvind">Arvind (Sarvam Bulbul v3 — Deep Male)</option>
+              </select>
+              <label className="flex items-center gap-2 text-xs text-slate-200">
+                <input
+                  type="checkbox"
+                  checked={sarvamApproveCredits}
+                  onChange={(e) => setSarvamApproveCredits(e.target.checked)}
+                />
+                I approve using Sarvam AI credits for voice synthesis.
+              </label>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  onClick={() =>
+                    runAction('Connecting Sarvam AI', async () => {
+                      const res = await api.connectSarvam({
+                        api_key: sarvamKey,
+                        speaker: sarvamSpeaker,
+                        activate_now: true,
+                        approve_paid_credits: sarvamApproveCredits,
+                      })
+                      setSarvamKey('')
+                      setNotice(`Sarvam AI (${res.model}, speaker: ${res.speaker}) connected & active!`)
+                    })
+                  }
+                  className="rounded-lg bg-sky-500 text-slate-950 font-bold px-3 py-2 text-xs hover:bg-sky-400"
+                >
+                  Connect & Activate Sarvam AI
+                </button>
+                <button
+                  onClick={() =>
+                    runAction('Testing Sarvam AI Voice', async () => {
+                      const res = await api.testSarvamVoice()
+                      setSarvamTestAudio(mediaUrl(res.audio_url))
+                      setNotice(`Sarvam AI test clip synthesized (${res.duration_sec}s, speaker: ${res.speaker}).`)
+                    })
+                  }
+                  className="rounded-lg border border-[#F0C75E]/50 text-[#F0C75E] font-bold px-3 py-2 text-xs hover:bg-[#F0C75E]/10"
+                >
+                  Test Voice Clip
+                </button>
+                <button
+                  onClick={() =>
+                    runAction('Switching to Free Edge TTS', async () => {
+                      await api.updateSettings({ voice_provider: 'edge_tts', paid_api_approved: false, default_language: cfgLang, voice_gender: cfgGender })
+                      setNotice('Switched back to Free Edge TTS ($0.00).')
+                    })
+                  }
+                  className="rounded-lg border border-slate-700 text-slate-300 px-3 py-2 text-xs hover:bg-slate-800"
+                >
+                  Use Free Edge TTS ($0.00)
+                </button>
+              </div>
+              {sarvamTestAudio && (
+                <audio controls src={sarvamTestAudio} className="w-full mt-2" />
+              )}
+              <div className="pt-2 border-t border-slate-800 space-y-1.5">
+                {(voices?.providers || []).map((p: any) => (
+                  <div key={p.id} className="rounded-lg bg-slate-900/80 px-3 py-2 flex justify-between text-[11px]">
+                    <span className="font-bold text-white">{p.name}</span>
+                    <span className={p.requires_approval ? 'text-amber-300' : 'text-emerald-400'}>{p.cost_label}</span>
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
         )}

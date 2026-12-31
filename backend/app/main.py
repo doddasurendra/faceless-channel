@@ -19,7 +19,7 @@ from app.services.storage import list_drive_space
 from app.agents.research_agent import run_daily_research, ingest_human_topic
 from app.agents.fact_verification_agent import verify_topic
 from app.agents.script_agent import generate_project_scripts, _assign_timestamps
-from app.agents.voice_engine import get_voice_catalog, resolve_voice_id
+from app.agents.voice_engine import get_voice_catalog, resolve_voice_id, synthesize_sarvam_tts
 from app.agents.video_production_agent import render_project_video
 from app.agents.seo_thumbnail_agent import generate_seo_and_thumbnail
 from app.agents.youtube_agent import (
@@ -130,6 +130,13 @@ class ApproveRenderRequest(BaseModel):
     auto_upload_to_youtube: bool = True
     privacy_status: str = "private"
     scheduled_at: Optional[str] = None
+
+
+class SarvamConnectRequest(BaseModel):
+    api_key: str = ""
+    speaker: str = "shubh"
+    activate_now: bool = True
+    approve_paid_credits: bool = True
 
 
 class UploadRequest(BaseModel):
@@ -383,6 +390,80 @@ def api_approve_script(script_id: int, db: Session = Depends(get_db)):
 @app.get("/api/voices")
 def api_voices():
     return get_voice_catalog()
+
+
+def _save_env_key(key_name: str, key_value: str) -> None:
+    env_path = Path(__file__).resolve().parent.parent / ".env"
+    lines = env_path.read_text(encoding="utf-8").splitlines() if env_path.exists() else []
+    updated = False
+    new_lines = []
+    for line in lines:
+        if line.startswith(f"{key_name}="):
+            new_lines.append(f"{key_name}={key_value}")
+            updated = True
+        else:
+            new_lines.append(line)
+    if not updated:
+        new_lines.append(f"{key_name}={key_value}")
+    env_path.write_text("\n".join(new_lines) + "\n", encoding="utf-8")
+
+
+@app.get("/api/voices/sarvam/status")
+def api_sarvam_status(db: Session = Depends(get_db)):
+    cfg = db.query(ChannelSettings).first()
+    return {
+        "configured": bool((settings.SARVAM_API_KEY or "").strip()),
+        "active": bool(cfg and cfg.voice_provider == "sarvam_ai"),
+        "paid_api_approved": bool(cfg and cfg.paid_api_approved),
+        "model": "bulbul:v3",
+        "speaker": cfg.voice_id if (cfg and cfg.voice_provider == "sarvam_ai") else "shubh",
+    }
+
+
+@app.post("/api/voices/sarvam/connect")
+def api_sarvam_connect(payload: SarvamConnectRequest, db: Session = Depends(get_db)):
+    key = payload.api_key.strip()
+    if key:
+        _save_env_key("SARVAM_API_KEY", key)
+        settings.SARVAM_API_KEY = key
+    if not (settings.SARVAM_API_KEY or "").strip():
+        raise HTTPException(status_code=400, detail="Please enter your Sarvam AI API subscription key.")
+
+    cfg = db.query(ChannelSettings).first()
+    if cfg and payload.activate_now:
+        if not payload.approve_paid_credits:
+            raise HTTPException(status_code=403, detail="Explicit approval is required before activating paid Sarvam AI voice credits.")
+        cfg.voice_provider = "sarvam_ai"
+        cfg.voice_id = payload.speaker or "shubh"
+        cfg.paid_api_approved = True
+        db.commit()
+    return {
+        "ok": True,
+        "configured": True,
+        "active": bool(cfg and cfg.voice_provider == "sarvam_ai"),
+        "speaker": cfg.voice_id if cfg else payload.speaker,
+        "model": "bulbul:v3",
+    }
+
+
+@app.post("/api/voices/sarvam/test")
+async def api_sarvam_test(db: Session = Depends(get_db)):
+    cfg = db.query(ChannelSettings).first()
+    if not (settings.SARVAM_API_KEY or "").strip():
+        raise HTTPException(status_code=400, detail="Sarvam AI key not configured yet.")
+    if not (cfg and cfg.paid_api_approved):
+        raise HTTPException(status_code=403, detail="Approve Sarvam AI paid credits first.")
+
+    lang = cfg.default_language if cfg else "te"
+    speaker = cfg.voice_id if (cfg and cfg.voice_provider == "sarvam_ai") else "shubh"
+    sample_text = (
+        "నమస్కారం! సర్వం ఏఐ వాయిస్ ఇంజిన్ విజయవంతంగా కనెక్ట్ అయింది."
+        if lang == "te"
+        else ("नमस्ते! सर्वम एआई वॉइस इंजन सफलतापूर्वक जुड़ गया है।" if lang == "hi" else "Hello! Sarvam AI voice engine is now connected.")
+    )
+    out_wav = STORAGE_ROOT / "voices" / "sarvam_test_preview.wav"
+    dur = await synthesize_sarvam_tts(sample_text, out_wav, speaker=speaker, language=lang)
+    return {"ok": True, "duration_sec": dur, "audio_url": _to_media_url(str(out_wav)), "speaker": speaker}
 
 
 @app.post("/api/voices/upload-sample")

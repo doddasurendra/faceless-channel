@@ -51,6 +51,10 @@ export const api = {
     req<any>(`/api/scripts/${scriptId}/scenes`, { method: 'PUT', body: JSON.stringify({ scenes }) }),
   approveScript: (scriptId: number) => req<any>(`/api/scripts/${scriptId}/approve`, { method: 'POST' }),
   getVoices: () => req<any>('/api/voices'),
+  getSarvamStatus: () => req<any>('/api/voices/sarvam/status'),
+  connectSarvam: (body: { api_key: string; speaker: string; activate_now: boolean; approve_paid_credits: boolean }) =>
+    req<any>('/api/voices/sarvam/connect', { method: 'POST', body: JSON.stringify(body) }),
+  testSarvamVoice: () => req<any>('/api/voices/sarvam/test', { method: 'POST' }),
   renderVideo: (projectId: number, format: 'short' | 'long', onlySceneIndices?: number[]) =>
     req<any>(`/api/projects/${projectId}/render`, {
       method: 'POST',

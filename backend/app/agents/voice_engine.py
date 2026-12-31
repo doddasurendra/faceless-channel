@@ -1,7 +1,11 @@
+import base64
 import subprocess
 from pathlib import Path
-from typing import Dict, List
+from typing import Dict, Optional
 import edge_tts
+import httpx
+
+from app.config import settings
 
 VOICE_CATALOG: Dict[str, Dict[str, Dict[str, str]]] = {
     "te": {
@@ -18,19 +22,37 @@ VOICE_CATALOG: Dict[str, Dict[str, Dict[str, str]]] = {
     },
 }
 
+SARVAM_VOICES: Dict[str, Dict[str, str]] = {
+    "male": {"speaker": "shubh", "label": "Shubh (Sarvam AI Bulbul v3 - Warm Male)"},
+    "female": {"speaker": "ritu", "label": "Ritu (Sarvam AI Bulbul v3 - Clear Female)"},
+}
+
+SARVAM_LANG_MAP = {
+    "te": "te-IN",
+    "hi": "hi-IN",
+    "en": "en-IN",
+}
+
 PLUGGABLE_PROVIDERS = [
     {"id": "edge_tts", "name": "Edge TTS (Free Neural)", "cost_label": "$0.00 (Free Default)", "requires_approval": False},
-    {"id": "sarvam_ai", "name": "Sarvam AI (Pluggable)", "cost_label": "Paid API (Requires Approval)", "requires_approval": True},
+    {"id": "sarvam_ai", "name": "Sarvam AI (Bulbul v3 Indian Voices)", "cost_label": "Paid API (Requires Approval)", "requires_approval": True},
     {"id": "elevenlabs", "name": "ElevenLabs (Pluggable)", "cost_label": "Paid API (Requires Approval)", "requires_approval": True},
     {"id": "local_voice_clone", "name": "Local GPU Voice Cloner (Pluggable)", "cost_label": "$0.00 Local (30-60s Voice Sample)", "requires_approval": False},
 ]
 
 
 def get_voice_catalog() -> Dict:
-    return {"voices": VOICE_CATALOG, "providers": PLUGGABLE_PROVIDERS}
+    return {
+        "voices": VOICE_CATALOG,
+        "sarvam_voices": SARVAM_VOICES,
+        "sarvam_configured": bool((settings.SARVAM_API_KEY or "").strip()),
+        "providers": PLUGGABLE_PROVIDERS,
+    }
 
 
-def resolve_voice_id(language: str, gender: str) -> str:
+def resolve_voice_id(language: str, gender: str, provider: str = "edge_tts") -> str:
+    if provider == "sarvam_ai":
+        return SARVAM_VOICES.get(gender, SARVAM_VOICES["male"])["speaker"]
     lang_map = VOICE_CATALOG.get(language, VOICE_CATALOG["te"])
     entry = lang_map.get(gender, lang_map["male"])
     return entry["voice_id"]
@@ -47,12 +69,74 @@ def probe_duration_sec(media_path: Path) -> float:
     return round(float(out), 3)
 
 
+def _infer_sarvam_lang(language: Optional[str], voice_id: str) -> str:
+    if language and language in SARVAM_LANG_MAP:
+        return SARVAM_LANG_MAP[language]
+    if voice_id.startswith("hi"):
+        return "hi-IN"
+    if voice_id.startswith("en"):
+        return "en-IN"
+    return "te-IN"
+
+
+async def synthesize_sarvam_tts(
+    text: str,
+    output_wav: Path,
+    speaker: str = "shubh",
+    language: str = "te",
+    api_key: Optional[str] = None,
+) -> float:
+    key = (api_key or settings.SARVAM_API_KEY or "").strip()
+    if not key:
+        raise ValueError("SARVAM_API_KEY is not configured in backend/.env. Connect Sarvam AI in Voice & Language Studio.")
+
+    target_lang = _infer_sarvam_lang(language, speaker)
+    valid_speaker = speaker if speaker in ("shubh", "ritu", "meera", "pavithra", "maitreyi", "arvind", "amol", "amartya") else "shubh"
+
+    payload = {
+        "model": "bulbul:v3",
+        "text": text[:2400],
+        "target_language_code": target_lang,
+        "speaker": valid_speaker,
+        "speech_sample_rate": 24000,
+        "pace": 1.0,
+        "temperature": 0.6,
+    }
+    headers = {
+        "Content-Type": "application/json",
+        "api-subscription-key": key,
+    }
+    async with httpx.AsyncClient(timeout=30.0) as client:
+        resp = await client.post("https://api.sarvam.ai/text-to-speech", json=payload, headers=headers)
+        if resp.status_code != 200:
+            raise RuntimeError(f"Sarvam AI TTS error ({resp.status_code}): {resp.text[:300]}")
+        data = resp.json()
+
+    audios = data.get("audios") or []
+    if not audios:
+        raise RuntimeError("Sarvam AI returned no audio payload.")
+
+    raw_wav = output_wav.with_suffix(".sarvam_raw.wav")
+    raw_wav.write_bytes(base64.b64decode(audios[0]))
+
+    # Normalize to broadcast 48 kHz stereo PCM WAV without speed/silence distortion
+    cmd = [
+        "ffmpeg", "-y", "-i", str(raw_wav),
+        "-ar", "48000", "-ac", "2", "-c:a", "pcm_s16le",
+        str(output_wav),
+    ]
+    subprocess.run(cmd, check=True, capture_output=True)
+    raw_wav.unlink(missing_ok=True)
+    return probe_duration_sec(output_wav)
+
+
 async def synthesize_narration(
     text: str,
     output_wav: Path,
     voice_id: str,
     provider: str = "edge_tts",
     paid_approved: bool = False,
+    language: str = "te",
 ) -> float:
     """
     Generate consistent narrator audio at 48kHz stereo WAV and return exact duration in seconds.
@@ -63,6 +147,10 @@ async def synthesize_narration(
         raise PermissionError(
             f"Provider '{provider}' uses paid credits. Explicit approval is required before calling paid APIs."
         )
+
+    if provider == "sarvam_ai":
+        return await synthesize_sarvam_tts(text=text, output_wav=output_wav, speaker=voice_id, language=language)
+
     if provider != "edge_tts":
         raise NotImplementedError(
             f"Pluggable provider '{provider}' is not configured with an active key/model yet. "
@@ -73,7 +161,6 @@ async def synthesize_narration(
     communicate = edge_tts.Communicate(text=text, voice=voice_id, rate="+0%", pitch="+0Hz")
     await communicate.save(str(temp_mp3))
 
-    # Convert to clean 48 kHz stereo WAV without silence padding or speed distortion
     cmd = [
         "ffmpeg", "-y", "-i", str(temp_mp3),
         "-ar", "48000", "-ac", "2", "-c:a", "pcm_s16le",

@@ -267,6 +267,7 @@ async def render_project_video(
                     voice_id=project.voice_id,
                     provider=project.voice_provider,
                     paid_approved=paid_approved,
+                    language=project.language,
                 )
                 item["duration_sec"] = dur
                 frames = int(math.ceil(dur * 30))
