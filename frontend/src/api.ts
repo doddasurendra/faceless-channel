@@ -65,6 +65,9 @@ export const api = {
   cloneElevenLabsVoice: (body: { api_key: string; voice_name: string; approve_paid_credits: boolean }) =>
     req<any>('/api/voices/elevenlabs/clone', { method: 'POST', body: JSON.stringify(body) }),
   testElevenLabsVoice: () => req<any>('/api/voices/elevenlabs/test', { method: 'POST' }),
+  connectColabHF: (body: { endpoint_url: string; hf_token: string; activate_now: boolean }) =>
+    req<any>('/api/voices/colab-hf/connect', { method: 'POST', body: JSON.stringify(body) }),
+  testColabHF: () => req<any>('/api/voices/colab-hf/test', { method: 'POST' }),
   renderVideo: (projectId: number, format: 'short' | 'long', onlySceneIndices?: number[]) =>
     req<any>(`/api/projects/${projectId}/render`, {
       method: 'POST',

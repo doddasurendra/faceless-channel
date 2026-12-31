@@ -35,9 +35,9 @@ SARVAM_LANG_MAP = {
 
 PLUGGABLE_PROVIDERS = [
     {"id": "edge_tts", "name": "Edge TTS (Free Neural)", "cost_label": "$0.00 (Free Default)", "requires_approval": False},
+    {"id": "colab_hf_clone", "name": "Hugging Face / Google Colab Voice Clone", "cost_label": "$0.00 (Free GPU Voice Clone)", "requires_approval": False},
     {"id": "sarvam_ai", "name": "Sarvam AI (Bulbul v3 Indian Voices)", "cost_label": "Paid API (Requires Approval)", "requires_approval": True},
     {"id": "elevenlabs", "name": "ElevenLabs (Pluggable)", "cost_label": "Paid API (Requires Approval)", "requires_approval": True},
-    {"id": "local_voice_clone", "name": "Local GPU Voice Cloner (Pluggable)", "cost_label": "$0.00 Local (30-60s Voice Sample)", "requires_approval": False},
 ]
 
 
@@ -47,6 +47,8 @@ def get_voice_catalog() -> Dict:
         "sarvam_voices": SARVAM_VOICES,
         "sarvam_configured": bool((settings.SARVAM_API_KEY or "").strip()),
         "elevenlabs_configured": bool((settings.ELEVENLABS_API_KEY or "").strip()),
+        "colab_hf_configured": bool((settings.COLAB_VOICE_URL or "").strip()),
+        "colab_hf_url": (settings.COLAB_VOICE_URL or "").strip(),
         "providers": PLUGGABLE_PROVIDERS,
     }
 
@@ -206,6 +208,63 @@ async def synthesize_elevenlabs_tts(
     return probe_duration_sec(output_wav)
 
 
+async def synthesize_colab_hf_tts(
+    text: str,
+    output_wav: Path,
+    language: str = "te",
+    endpoint_url: Optional[str] = None,
+    hf_token: Optional[str] = None,
+    reference_audio_path: Optional[Path] = None,
+) -> float:
+    """
+    Call the user's $0.00 Google Colab or Hugging Face Space voice-cloning endpoint.
+    Supports:
+      1. Direct FastAPI / Colab notebook endpoint (`POST <url>/tts` returning audio/wav or JSON `{audio_base64}`)
+      2. Raw base URL (`POST <url>` returning audio bytes)
+    """
+    base_url = (endpoint_url or settings.COLAB_VOICE_URL or "").strip().rstrip("/")
+    if not base_url:
+        raise ValueError("COLAB_VOICE_URL is not configured. Paste your Colab / Hugging Face URL in Voice & Language Studio.")
+
+    headers: Dict[str, str] = {"Content-Type": "application/json"}
+    token = (hf_token or settings.HF_TOKEN or "").strip()
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+
+    payload: Dict = {"text": text, "language": language}
+    if reference_audio_path and reference_audio_path.exists():
+        payload["reference_audio_base64"] = base64.b64encode(reference_audio_path.read_bytes()).decode("ascii")
+        payload["reference_filename"] = reference_audio_path.name
+
+    target_url = base_url if base_url.endswith("/tts") else f"{base_url}/tts"
+    async with httpx.AsyncClient(timeout=120.0, follow_redirects=True) as client:
+        resp = await client.post(target_url, json=payload, headers=headers)
+        if resp.status_code == 404 and target_url.endswith("/tts"):
+            resp = await client.post(base_url, json=payload, headers=headers)
+        if resp.status_code != 200:
+            raise RuntimeError(f"Colab/HuggingFace Voice Clone error ({resp.status_code}): {resp.text[:300]}")
+
+        ctype = resp.headers.get("content-type", "").lower()
+        raw_audio = output_wav.with_suffix(".colab_raw.wav")
+        if "application/json" in ctype:
+            data = resp.json()
+            b64 = data.get("audio_base64") or (data.get("audios")[0] if data.get("audios") else None)
+            if not b64:
+                raise RuntimeError(f"Colab/HF JSON response missing audio_base64: {str(data)[:200]}")
+            raw_audio.write_bytes(base64.b64decode(b64))
+        else:
+            raw_audio.write_bytes(resp.content)
+
+    cmd = [
+        "ffmpeg", "-y", "-i", str(raw_audio),
+        "-ar", "48000", "-ac", "2", "-c:a", "pcm_s16le",
+        str(output_wav),
+    ]
+    subprocess.run(cmd, check=True, capture_output=True)
+    raw_audio.unlink(missing_ok=True)
+    return probe_duration_sec(output_wav)
+
+
 async def synthesize_narration(
     text: str,
     output_wav: Path,
@@ -223,6 +282,9 @@ async def synthesize_narration(
         raise PermissionError(
             f"Provider '{provider}' uses paid credits. Explicit approval is required before calling paid APIs."
         )
+
+    if provider == "colab_hf_clone":
+        return await synthesize_colab_hf_tts(text=text, output_wav=output_wav, language=language)
 
     if provider == "sarvam_ai":
         return await synthesize_sarvam_tts(text=text, output_wav=output_wav, speaker=voice_id, language=language)

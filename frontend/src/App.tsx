@@ -95,10 +95,9 @@ export default function App() {
   const [sarvamApproveCredits, setSarvamApproveCredits] = useState(true)
   const [sarvamTestAudio, setSarvamTestAudio] = useState('')
 
-  // One-Time Personal Voice Clone state
-  const [elKey, setElKey] = useState('')
-  const [elVoiceName, setElVoiceName] = useState('SurendraNarrator')
-  const [elApproveCredits, setElApproveCredits] = useState(true)
+  // One-Time Personal Voice Clone state (Hugging Face + Google Colab $0.00)
+  const [colabUrl, setColabUrl] = useState('')
+  const [hfToken, setHfToken] = useState('')
   const [uploadedSampleUrl, setUploadedSampleUrl] = useState('')
   const [clonedTestAudio, setClonedTestAudio] = useState('')
 
@@ -693,47 +692,56 @@ export default function App() {
                 </div>
 
                 <div className="rounded-xl bg-slate-950/75 border border-slate-800 p-4 space-y-2.5">
-                  <div className="text-xs font-bold text-[#F0C75E]">STEP 2 — Clone Once & Lock for All Future Videos (ElevenLabs Multilingual v2)</div>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="text-xs font-bold text-[#F0C75E]">STEP 2 — Connect Hugging Face / Google Colab Voice Cloner ($0.00)</div>
+                    <a
+                      href="https://colab.research.google.com/github/doddasurendra/faceless-channel/blob/main/colab_voice_clone_server.ipynb"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-[11px] font-bold text-sky-400 underline hover:text-sky-300"
+                    >
+                      Open Colab Notebook →
+                    </a>
+                  </div>
+                  <p className="text-[11px] text-slate-400">
+                    Run our free T4 GPU Colab notebook (Hugging Face <code>ai4bharat/IndicF5</code>) or paste your own Hugging Face Space / Colab Gradio URL below.
+                  </p>
+                  <input
+                    value={colabUrl}
+                    onChange={(e) => setColabUrl(e.target.value)}
+                    placeholder="Paste Colab / Hugging Face URL (e.g. https://xxxx.trycloudflare.com)"
+                    className="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-1.5 text-xs"
+                  />
                   <input
                     type="password"
-                    value={elKey}
-                    onChange={(e) => setElKey(e.target.value)}
-                    placeholder="Paste ElevenLabs API key (stored in backend .env only)..."
+                    value={hfToken}
+                    onChange={(e) => setHfToken(e.target.value)}
+                    placeholder="Optional Hugging Face Token (if private Space — backend .env only)"
                     className="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-1.5 text-xs"
                   />
-                  <input
-                    value={elVoiceName}
-                    onChange={(e) => setElVoiceName(e.target.value)}
-                    placeholder="Your Voice Name (e.g. SurendraNarrator)"
-                    className="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-1.5 text-xs"
-                  />
-                  <label className="flex items-center gap-2 text-[11px] text-slate-200">
-                    <input type="checkbox" checked={elApproveCredits} onChange={(e) => setElApproveCredits(e.target.checked)} />
-                    I approve using ElevenLabs credits to clone & narrate in my voice.
-                  </label>
                   <div className="flex flex-wrap gap-2">
                     <button
                       onClick={() =>
-                        runAction('Cloning Your Voice Permanently', async () => {
-                          const res = await api.cloneElevenLabsVoice({
-                            api_key: elKey,
-                            voice_name: elVoiceName,
-                            approve_paid_credits: elApproveCredits,
+                        runAction('Connecting Hugging Face / Colab Voice Clone', async () => {
+                          const res = await api.connectColabHF({
+                            endpoint_url: colabUrl,
+                            hf_token: hfToken,
+                            activate_now: true,
                           })
-                          setElKey('')
-                          setNotice(`Voice cloned & locked permanently! voice_id=${res.cloned_voice_id}`)
+                          setHfToken('')
+                          setNotice(`Connected $0.00 Hugging Face / Colab cloned voice (${res.endpoint_url})! Every video will now use your voice.`)
                         })
                       }
                       className="rounded-lg bg-[#F0C75E] text-slate-950 font-bold px-3 py-1.5 text-xs hover:bg-amber-300"
                     >
-                      Clone My Voice Once & Lock
+                      Connect & Lock My Free Cloned Voice ($0.00)
                     </button>
                     <button
                       onClick={() =>
-                        runAction('Testing Your Cloned Voice', async () => {
-                          const res = await api.testElevenLabsVoice()
+                        runAction('Testing Your Colab/HF Cloned Voice', async () => {
+                          const res = await api.testColabHF()
                           setClonedTestAudio(mediaUrl(res.audio_url))
-                          setNotice(`Cloned Telugu voice preview ready (${res.duration_sec}s)!`)
+                          setNotice(`Your cloned Telugu voice preview is ready (${res.duration_sec}s, $0.00)!`)
                         })
                       }
                       className="rounded-lg border border-sky-400/50 text-sky-300 font-bold px-3 py-1.5 text-xs hover:bg-sky-500/10"

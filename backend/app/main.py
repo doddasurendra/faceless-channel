@@ -21,7 +21,7 @@ from app.agents.fact_verification_agent import verify_topic
 from app.agents.script_agent import generate_project_scripts, _assign_timestamps
 from app.agents.voice_engine import (
     get_voice_catalog, resolve_voice_id, synthesize_sarvam_tts,
-    enroll_elevenlabs_voice_clone, synthesize_elevenlabs_tts
+    enroll_elevenlabs_voice_clone, synthesize_elevenlabs_tts, synthesize_colab_hf_tts
 )
 from app.agents.video_production_agent import render_project_video
 from app.agents.seo_thumbnail_agent import generate_seo_and_thumbnail
@@ -140,6 +140,12 @@ class SarvamConnectRequest(BaseModel):
     speaker: str = "shubh"
     activate_now: bool = True
     approve_paid_credits: bool = True
+
+
+class ColabHFConnectRequest(BaseModel):
+    endpoint_url: str
+    hf_token: str = ""
+    activate_now: bool = True
 
 
 class ElevenLabsCloneRequest(BaseModel):
@@ -487,6 +493,40 @@ async def api_upload_voice_sample(file: UploadFile = File(...), db: Session = De
         cfg.cloned_voice_path = str(dest)
         db.commit()
     return {"ok": True, "saved_path": str(dest), "audio_url": _to_media_url(str(dest))}
+
+
+@app.post("/api/voices/colab-hf/connect")
+def api_connect_colab_hf(payload: ColabHFConnectRequest, db: Session = Depends(get_db)):
+    url = payload.endpoint_url.strip().rstrip("/")
+    if not url.startswith("http"):
+        raise HTTPException(status_code=400, detail="Please enter a valid https:// Colab or Hugging Face URL.")
+    _save_env_key("COLAB_VOICE_URL", url)
+    settings.COLAB_VOICE_URL = url
+    if payload.hf_token.strip():
+        _save_env_key("HF_TOKEN", payload.hf_token.strip())
+        settings.HF_TOKEN = payload.hf_token.strip()
+
+    cfg = db.query(ChannelSettings).first()
+    if cfg and payload.activate_now:
+        cfg.voice_provider = "colab_hf_clone"
+        cfg.voice_id = "my_colab_hf_cloned_voice"
+        db.commit()
+    return {"ok": True, "voice_provider": "colab_hf_clone", "endpoint_url": url}
+
+
+@app.post("/api/voices/colab-hf/test")
+async def api_test_colab_hf(db: Session = Depends(get_db)):
+    cfg = db.query(ChannelSettings).first()
+    lang = cfg.default_language if cfg else "te"
+    sample_text = (
+        "నమస్కారం! హగ్గింగ్ ఫేస్ మరియు గూగుల్ కోలాబ్ ద్వారా నా సొంత వాయిస్ కనెక్ట్ అయింది."
+        if lang == "te"
+        else "Hello! My free Hugging Face and Google Colab cloned voice is now connected."
+    )
+    ref_path = Path(cfg.cloned_voice_path) if (cfg and cfg.cloned_voice_path) else None
+    out_wav = STORAGE_ROOT / "voices" / "colab_hf_cloned_preview.wav"
+    dur = await synthesize_colab_hf_tts(sample_text, out_wav, language=lang, reference_audio_path=ref_path)
+    return {"ok": True, "duration_sec": dur, "audio_url": _to_media_url(str(out_wav))}
 
 
 @app.post("/api/voices/elevenlabs/clone")

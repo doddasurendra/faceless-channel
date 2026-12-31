@@ -56,6 +56,8 @@ class Settings(BaseSettings):
     OPENAI_API_KEY: str = ""
     SARVAM_API_KEY: str = ""
     ELEVENLABS_API_KEY: str = ""
+    COLAB_VOICE_URL: str = ""
+    HF_TOKEN: str = ""
 
     YOUTUBE_CLIENT_SECRETS_FILE: str = r"D:\FacelessYT\backend\client_secret.json"
     YOUTUBE_REDIRECT_URI: str = "http://127.0.0.1:8000/api/youtube/oauth/callback"
