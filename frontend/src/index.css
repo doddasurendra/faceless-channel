@@ -1,0 +1,11 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: dark;
+}
+
+body {
+  background: radial-gradient(circle at top right, #08182c 0%, #07090d 55%);
+  min-height: 100vh;
+  font-family: 'Nirmala UI', 'Segoe UI', system-ui, sans-serif;
+}
