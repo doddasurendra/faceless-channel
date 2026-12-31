@@ -3,7 +3,7 @@ from pathlib import Path
 from typing import List, Optional
 from fastapi import FastAPI, Depends, HTTPException, UploadFile, File, Query
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
@@ -32,7 +32,13 @@ app = FastAPI(title="100% Faceless AI YouTube Automation Platform", version="1.0
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:3000"],
+    allow_origins=[
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "http://localhost:3000",
+        "https://faceless-channel.web.app",
+        "https://faceless-channel.firebaseapp.com",
+    ],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -490,9 +496,21 @@ def api_youtube_oauth_start():
         raise HTTPException(status_code=400, detail=str(exc))
 
 
-@app.get("/api/youtube/oauth/callback")
+@app.get("/api/youtube/oauth/callback", response_class=HTMLResponse)
+@app.get("/api/youtube/oauth2callback", response_class=HTMLResponse)
 def api_youtube_oauth_callback(code: str = Query(...), db: Session = Depends(get_db)):
-    return complete_oauth_callback(db, code)
+    info = complete_oauth_callback(db, code)
+    return f"""<!doctype html>
+<html><head><meta charset="utf-8"><title>YouTube Connected</title>
+<meta http-equiv="refresh" content="2;url=https://faceless-channel.web.app" />
+</head>
+<body style="background:#07090D;color:#F8FAFC;font-family:'Segoe UI',sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;text-align:center;">
+  <div style="border:2px solid #38BDF8;padding:36px;border-radius:16px;background:#08182C;">
+    <h1 style="color:#FACC15;">YouTube Channel Connected!</h1>
+    <p>Channel: <strong>{info.get('channel_title','')}</strong> ({info.get('channel_id','')})</p>
+    <p style="color:#94A3B8;">Redirecting back to Faceless Channel Control Center...</p>
+  </div>
+</body></html>"""
 
 
 @app.post("/api/projects/{project_id}/upload")
