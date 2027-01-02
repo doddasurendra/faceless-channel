@@ -19,10 +19,17 @@ def _estimate_speech_seconds(text: str, language: str) -> float:
     return round(max(4.5, words / wps + 0.6), 1)
 
 
+MANDATORY_CLOSING_DISPLAY = "ఇలాంటి మరిన్ని ఆసక్తికరమైన టెక్నాలజీ విషయాలు తెలుసుకోవాలంటే SurendraTechVerse లో చూడండి!"
+MANDATORY_CLOSING_NARRATION = "వీడియో నచ్చితే Like చేయండి, మీ ఫ్రెండ్స్‌తో Share చేయండి, మరిన్ని వీడియోల కోసం SurendraTechVerse YouTube Channel ని Subscribe చేయండి!"
+
+
 def _assign_timestamps(scenes: List[Dict], language: str) -> float:
     cursor = 0.0
     for idx, sc in enumerate(scenes, start=1):
         sc["scene_index"] = idx
+        sc.setdefault("animation", "Smooth documentary motion graphics & progressive reveal")
+        sc.setdefault("subtitle", sc.get("narration", ""))
+        sc.setdefault("transition", "smooth_dissolve" if idx < len(scenes) else "fade_to_black")
         dur = _estimate_speech_seconds(sc["narration"], language)
         sc["estimated_sec"] = dur
         sc["time_range"] = f"{_fmt_time(cursor)} - {_fmt_time(cursor + dur)}"
@@ -139,13 +146,20 @@ def _build_short_scenes(
                 "is_illustrative_story": False,
             },
             {
-                "chapter": "CTA",
-                "narration": f"ఈ టాపిక్ పూర్తి వివరాలు, డయాగ్రామ్స్ మరియు కెరీర్ గైడ్ కోసం {channel_name} ఛానెల్‌లో పూర్తి వీడియోను YouTube లో చూడండి!",
-                "visual_type": "cta_card",
-                "visual_prompt": f"Dark obsidian and gold broadcast end card for {channel_name}: Watch the full video on YouTube",
-                "diagram_data": {"channel": channel_name, "cta": "Watch the full video on YouTube", "sub": "Subscribe • Like • Share"},
+                "chapter": "Closing Branding & CTA",
+                "narration": MANDATORY_CLOSING_NARRATION,
+                "visual_type": "closing_branding",
+                "visual_prompt": "Professional SurendraTechVerse closing screen with animated Like, Share, and Subscribe button graphics in documentary teal/gold style, zero faces",
+                "diagram_data": {
+                    "channel": channel_name,
+                    "display_text": MANDATORY_CLOSING_DISPLAY,
+                    "cta": "Like • Share • Subscribe",
+                },
                 "camera_motion": "zoom_in",
-                "on_screen_text": "Watch the full video on YouTube",
+                "animation": "Animated Like, Share, and glowing Subscribe bell button reveal",
+                "on_screen_text": MANDATORY_CLOSING_DISPLAY,
+                "subtitle": MANDATORY_CLOSING_NARRATION,
+                "transition": "fade_to_black",
                 "is_illustrative_story": False,
             },
         ]
@@ -487,9 +501,9 @@ def _build_long_scenes(
             ("cta_card", False, f"{channel_name} ని సబ్‌స్క్రైబ్ చేయండి",
              f"ఈ వివరణ మీకు నచ్చితే వీడియోను లైక్ చేయండి, మీ స్నేహితులతో షేర్ చేయండి, మరియు ఇలాంటి నాణ్యమైన టెక్ ఎక్స్‌ప్లెయినర్ వీడియోల కోసం {channel_name} ఛానెల్‌ను సబ్‌స్క్రైబ్ చేసుకోండి.",
              {"channel": channel_name, "cta": "Subscribe • Like • Share", "sub": "Daily Verified AI, Quantum & Tech Explainers"}),
-            ("cta_card", False, "మళ్ళీ కలుద్దాం!",
-             "ధన్యవాదాలు! తదుపరి ఆసక్తికరమైన సైన్స్ మరియు టెక్నాలజీ వీడియోతో మళ్ళీ కలుద్దాం. నేర్చుకుంటూ ఉండండి, ఎదుగుతూ ఉండండి!",
-             {"channel": channel_name, "cta": "Keep Learning & Building!", "sub": "Next Explainer Coming Soon"}),
+            ("closing_branding", False, MANDATORY_CLOSING_DISPLAY,
+             MANDATORY_CLOSING_NARRATION,
+             {"channel": channel_name, "display_text": MANDATORY_CLOSING_DISPLAY, "cta": "Like • Share • Subscribe"}),
         ]))
     else:
         # English / Hindi structured 5-chapter 8-10 minute script

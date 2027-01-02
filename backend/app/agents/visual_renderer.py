@@ -138,6 +138,22 @@ def build_scene_html(scene: Dict, width: int, height: int, channel_name: str) ->
           <div class="timeline-row {'vertical' if is_vertical else 'horizontal'}">{ev_html}</div>
         </div>
         """
+    elif vtype == "closing_branding":
+        ch = _esc(diag.get("channel") or channel_name)
+        disp = _esc(diag.get("display_text") or on_screen)
+        body_html = f"""
+        <div class="center-stack">
+          <div class="pill" style="border-color:#FACC15;color:#FACC15;">{ch} OFFICIAL</div>
+          <h1 class="hero-title" style="font-size:{'44px' if is_vertical else '50px'};color:#FFFFFF;">{disp}</h1>
+          <div class="gold-bar"></div>
+          <div style="display:flex;gap:22px;flex-wrap:wrap;justify-content:center;margin-top:12px;">
+            <div style="padding:16px 32px;border-radius:16px;background:rgba(56,189,248,0.16);border:2px solid #38BDF8;font-size:28px;font-weight:800;color:#FFFFFF;">👍 LIKE</div>
+            <div style="padding:16px 32px;border-radius:16px;background:rgba(240,199,94,0.16);border:2px solid #F0C75E;font-size:28px;font-weight:800;color:#FFFFFF;">↗ SHARE</div>
+            <div style="padding:16px 36px;border-radius:16px;background:linear-gradient(135deg,#DC2626,#EF4444);border:2px solid #FCA5A5;font-size:28px;font-weight:900;color:#FFFFFF;box-shadow:0 0 36px rgba(239,68,68,0.55);">🔔 SUBSCRIBE</div>
+          </div>
+          <p class="hero-sub" style="color:#38BDF8;font-size:26px;margin-top:8px;">{ch} YouTube Channel</p>
+        </div>
+        """
     elif vtype == "cta_card":
         ch = _esc(diag.get("channel") or channel_name)
         cta = _esc(diag.get("cta") or "Watch the full video on YouTube")

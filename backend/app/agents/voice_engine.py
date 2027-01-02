@@ -34,10 +34,9 @@ SARVAM_LANG_MAP = {
 }
 
 PLUGGABLE_PROVIDERS = [
-    {"id": "edge_tts", "name": "Edge TTS (Free Neural)", "cost_label": "$0.00 (Free Default)", "requires_approval": False},
-    {"id": "colab_hf_clone", "name": "Hugging Face / Google Colab Voice Clone", "cost_label": "$0.00 (Free GPU Voice Clone)", "requires_approval": False},
+    {"id": "colab_hf_clone", "name": "Hugging Face / Google Colab Voice Clone (Primary)", "cost_label": "$0.00 (Free GPU Voice Clone)", "requires_approval": False},
+    {"id": "edge_tts", "name": "Edge TTS (Free Neural Backup)", "cost_label": "$0.00 (Free Default)", "requires_approval": False},
     {"id": "sarvam_ai", "name": "Sarvam AI (Bulbul v3 Indian Voices)", "cost_label": "Paid API (Requires Approval)", "requires_approval": True},
-    {"id": "elevenlabs", "name": "ElevenLabs (Pluggable)", "cost_label": "Paid API (Requires Approval)", "requires_approval": True},
 ]
 
 
